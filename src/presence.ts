@@ -1,0 +1,65 @@
+import type { ActivityState } from "@t3tools/plugin-api";
+
+import type { Activity } from "./discord.ts";
+
+export interface Config {
+  /** The Application ID of your own Discord application. Its name is what "Playing …" shows. */
+  readonly clientId: string;
+  /** Project names are visible to anyone who can see your profile. */
+  readonly showProject: boolean;
+  /** An https image URL, or the key of an art asset uploaded to the Discord application. */
+  readonly largeImage: string;
+}
+
+export const parseConfig = (text: string): Config => {
+  const raw: unknown = JSON.parse(text);
+  const field = (key: string): unknown =>
+    typeof raw === "object" && raw !== null ? Reflect.get(raw, key) : undefined;
+  const clientId = field("clientId");
+  const showProject = field("showProject");
+  const largeImage = field("largeImage");
+  return {
+    clientId: typeof clientId === "string" && /^\d{15,25}$/.test(clientId) ? clientId : "",
+    showProject: showProject !== false,
+    largeImage: typeof largeImage === "string" ? largeImage : "",
+  };
+};
+
+const isWaiting = (state: ActivityState) =>
+  state.phase === "waiting_for_approval" || state.phase === "waiting_for_input";
+const isWorking = (state: ActivityState) => state.phase === "running" || state.phase === "starting";
+
+/** The thread to show: one that needs you first, then the most recently updated working one. */
+export const pickThread = (states: ReadonlyArray<ActivityState>): ActivityState | null =>
+  states
+    .filter((state) => isWaiting(state) || isWorking(state))
+    .toSorted(
+      (a, b) => Number(isWaiting(b)) - Number(isWaiting(a)) || b.updatedAt.localeCompare(a.updatedAt),
+    )[0] ?? null;
+
+/** Discord rejects text shorter than 2 or longer than 128 characters. */
+const fit = (text: string) => (text.length > 128 ? `${text.slice(0, 127)}…` : text.padEnd(2, " "));
+
+export const toActivity = (input: {
+  readonly states: ReadonlyArray<ActivityState>;
+  /** Shown while idle, so the card keeps saying where you were. */
+  readonly last: ActivityState | null;
+  readonly since: number;
+  readonly config: Config;
+}): Activity => {
+  const current = pickThread(input.states);
+  const shown = current ?? input.last;
+  const busy = input.states.filter((state) => isWaiting(state) || isWorking(state)).length;
+  const status = current === null ? "Idle" : isWaiting(current) ? "Waiting for you" : "Working";
+  const project = input.config.showProject && shown !== null ? shown.projectTitle : null;
+  return {
+    details: fit(shown === null ? "p0code" : shown.modelTitle),
+    state: fit(
+      [status, project, busy > 1 ? `${busy} agents` : null].filter((part) => part).join(" · "),
+    ),
+    timestamps: { start: input.since },
+    ...(input.config.largeImage === ""
+      ? {}
+      : { assets: { large_image: input.config.largeImage, large_text: "p0code" } }),
+  };
+};
