@@ -51,6 +51,24 @@ export const providerAsset = (modelTitle: string) => {
   return match === undefined ? null : { key: match[1], text: match[2] };
 };
 
+const ACRONYMS = new Set(["gpt", "glm", "ai", "api"]);
+
+/** "claude-opus-5-5" becomes "Claude Opus 5.5"; names that already read well are left alone. */
+export const prettyModel = (title: string) => {
+  if (!/^[a-z0-9][a-z0-9._-]*$/.test(title)) return title;
+  const words = title.split("-").flatMap((word) => (word === "" ? [] : [word]));
+  const out: string[] = [];
+  for (const word of words) {
+    const previous = out.at(-1);
+    if (/^\d+$/.test(word) && previous !== undefined && /^\d+(\.\d+)*$/.test(previous)) {
+      out[out.length - 1] = `${previous}.${word}`;
+    } else {
+      out.push(ACRONYMS.has(word) ? word.toUpperCase() : word.charAt(0).toUpperCase() + word.slice(1));
+    }
+  }
+  return out.join(" ");
+};
+
 /** Discord rejects text shorter than 2 or longer than 128 characters. */
 const fit = (text: string) => (text.length > 128 ? `${text.slice(0, 127)}…` : text.padEnd(2, " "));
 
@@ -69,7 +87,8 @@ export const toActivity = (input: {
   const provider = shown === null ? null : providerAsset(shown.modelTitle);
   const details =
     current === null ? "Idle" : isWaiting(current) ? `Waiting for you · ${sessions}` : `Running ${sessions}`;
-  const model = shown === null ? "p0code" : `${current === null ? "Last on" : "Currently on"} ${shown.modelTitle}`;
+  const modelName = shown === null ? "" : prettyModel(shown.modelTitle);
+  const model = shown === null ? "p0code" : `${current === null ? "Last on" : "Currently on"} ${modelName}`;
   return {
     details: fit(details),
     state: fit([model, project].filter((part) => part).join(" · ")),
@@ -79,7 +98,7 @@ export const toActivity = (input: {
       large_text: "p0code Logo",
       ...(provider === null || shown === null
         ? {}
-        : { small_image: provider.key, small_text: shown.modelTitle }),
+        : { small_image: provider.key, small_text: modelName }),
     },
   };
 };

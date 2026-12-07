@@ -1,2 +1,2 @@
-{ "name": "p0code-discord-presence", "version": "0.1.3", "private": true, "type": "module",
+{ "name": "p0code-discord-presence", "version": "0.1.4", "private": true, "type": "module",
   "scripts": { "build": "bun build.ts", "test": "bun build.ts && bun test/smoke.ts" } }

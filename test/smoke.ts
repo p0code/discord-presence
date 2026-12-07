@@ -63,9 +63,15 @@ await Effect.runPromise(program.pipe(Effect.provideService(PluginContext, contex
 assert.equal(frames[0]?.body.client_id, "123456789012345678");
 const activity = frames[1]?.body.args?.activity;
 assert.equal(activity?.details, "Running 1 session");
-assert.equal(activity?.state, "Currently on claude-sonnet-5-5 · demo");
+assert.equal(activity?.state, "Currently on Claude Sonnet 5.5 · demo");
 assert.deepEqual(statuses, ["Showing on Discord"]);
 server.close();
 await fs.rm(root, { recursive: true, force: true });
 console.log("ok", activity);
 process.exit(0);
+
+import { prettyModel } from "../src/presence.ts";
+assert.equal(prettyModel("claude-opus-5-5"), "Claude Opus 5.5");
+assert.equal(prettyModel("gpt-6.1-sol"), "GPT 6.1 Sol");
+assert.equal(prettyModel("Claude Opus 5.5"), "Claude Opus 5.5");
+assert.equal(prettyModel("DeepSeek V4 Pro"), "DeepSeek V4 Pro");
