@@ -62,8 +62,8 @@ await Effect.runPromise(program.pipe(Effect.provideService(PluginContext, contex
 
 assert.equal(frames[0]?.body.client_id, "123456789012345678");
 const activity = frames[1]?.body.args?.activity;
-assert.equal(activity?.details, "claude-sonnet-5-5");
-assert.equal(activity?.state, "Working · demo");
+assert.equal(activity?.details, "Running 1 session");
+assert.equal(activity?.state, "Currently on claude-sonnet-5-5 · demo");
 assert.deepEqual(statuses, ["Showing on Discord"]);
 server.close();
 await fs.rm(root, { recursive: true, force: true });

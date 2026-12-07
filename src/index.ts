@@ -32,7 +32,7 @@ export default definePlugin({
     name: "Discord presence",
     description:
       "Shows what your agents are doing on your Discord profile: the model, whether it is working or waiting for you, and the project name.",
-    version: "0.1.2",
+    version: "0.1.3",
     apiVersion: 1,
     unofficial: true,
     externalServices: ["Discord"],

@@ -64,19 +64,22 @@ export const toActivity = (input: {
   const current = pickThread(input.states);
   const shown = current ?? input.last;
   const busy = input.states.filter((state) => isWaiting(state) || isWorking(state)).length;
-  const status = current === null ? "Idle" : isWaiting(current) ? "Waiting for you" : "Working";
+  const sessions = `${busy} session${busy === 1 ? "" : "s"}`;
   const project = input.config.showProject && shown !== null ? shown.projectTitle : null;
   const provider = shown === null ? null : providerAsset(shown.modelTitle);
+  const details =
+    current === null ? "Idle" : isWaiting(current) ? `Waiting for you · ${sessions}` : `Running ${sessions}`;
+  const model = shown === null ? "p0code" : `${current === null ? "Last on" : "Currently on"} ${shown.modelTitle}`;
   return {
-    details: fit(shown === null ? "p0code" : shown.modelTitle),
-    state: fit(
-      [status, project, busy > 1 ? `${busy} agents` : null].filter((part) => part).join(" · "),
-    ),
+    details: fit(details),
+    state: fit([model, project].filter((part) => part).join(" · ")),
     timestamps: { start: input.since },
     assets: {
       large_image: input.config.largeImage === "" ? "p0code" : input.config.largeImage,
-      large_text: "p0code",
-      ...(provider === null ? {} : { small_image: provider.key, small_text: provider.text }),
+      large_text: "p0code Logo",
+      ...(provider === null || shown === null
+        ? {}
+        : { small_image: provider.key, small_text: shown.modelTitle }),
     },
   };
 };
