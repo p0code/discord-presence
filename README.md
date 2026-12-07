@@ -26,7 +26,7 @@ to use the default.
 { "clientId": "123456789012345678", "showProject": true, "largeImage": "" }
 ```
 
-`largeImage` is an https image URL, or the key of an art asset uploaded to your application.
+`largeImage` is an https image URL, or the key of an art asset. Empty uses the default `p0code` asset. A small provider icon (`claude`, `openai`, `antigravity`, `opencode`) is picked from the model name; those assets must exist in the Discord application.
 
 ## Privacy
 

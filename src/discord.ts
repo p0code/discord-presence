@@ -8,7 +8,12 @@ export interface Activity {
   readonly details: string;
   readonly state?: string;
   readonly timestamps: { readonly start: number };
-  readonly assets?: { readonly large_image: string; readonly large_text: string };
+  readonly assets?: {
+    readonly large_image: string;
+    readonly large_text: string;
+    readonly small_image?: string;
+    readonly small_text?: string;
+  };
 }
 
 export interface DiscordConnection {

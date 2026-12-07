@@ -7,7 +7,7 @@ export interface Config {
   readonly clientId: string;
   /** Project names are visible to anyone who can see your profile. */
   readonly showProject: boolean;
-  /** An https image URL, or the key of an art asset uploaded to the Discord application. */
+  /** An https image URL, or the key of an art asset; empty uses the default "p0code" asset. */
   readonly largeImage: string;
 }
 
@@ -37,6 +37,20 @@ export const pickThread = (states: ReadonlyArray<ActivityState>): ActivityState 
       (a, b) => Number(isWaiting(b)) - Number(isWaiting(a)) || b.updatedAt.localeCompare(a.updatedAt),
     )[0] ?? null;
 
+/** Art assets uploaded to the default Discord application, keyed by provider. */
+const PROVIDER_ASSETS: ReadonlyArray<readonly [RegExp, string, string]> = [
+  [/claude|opus|sonnet|haiku|fable|mythos/i, "claude", "Claude"],
+  [/gpt|codex|\bo\d\b/i, "openai", "OpenAI"],
+  [/gemini|antigravity/i, "antigravity", "Antigravity"],
+  [/opencode|deepseek|qwen|glm|kimi|minimax|big pickle|beam/i, "opencode", "OpenCode"],
+];
+
+/** The provider's art asset for a model name, or null when the name is not recognised. */
+export const providerAsset = (modelTitle: string) => {
+  const match = PROVIDER_ASSETS.find(([pattern]) => pattern.test(modelTitle));
+  return match === undefined ? null : { key: match[1], text: match[2] };
+};
+
 /** Discord rejects text shorter than 2 or longer than 128 characters. */
 const fit = (text: string) => (text.length > 128 ? `${text.slice(0, 127)}…` : text.padEnd(2, " "));
 
@@ -52,14 +66,17 @@ export const toActivity = (input: {
   const busy = input.states.filter((state) => isWaiting(state) || isWorking(state)).length;
   const status = current === null ? "Idle" : isWaiting(current) ? "Waiting for you" : "Working";
   const project = input.config.showProject && shown !== null ? shown.projectTitle : null;
+  const provider = shown === null ? null : providerAsset(shown.modelTitle);
   return {
     details: fit(shown === null ? "p0code" : shown.modelTitle),
     state: fit(
       [status, project, busy > 1 ? `${busy} agents` : null].filter((part) => part).join(" · "),
     ),
     timestamps: { start: input.since },
-    ...(input.config.largeImage === ""
-      ? {}
-      : { assets: { large_image: input.config.largeImage, large_text: "p0code" } }),
+    assets: {
+      large_image: input.config.largeImage === "" ? "p0code" : input.config.largeImage,
+      large_text: "p0code",
+      ...(provider === null ? {} : { small_image: provider.key, small_text: provider.text }),
+    },
   };
 };
