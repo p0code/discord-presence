@@ -7,20 +7,22 @@ import * as Effect from "effect/Effect";
 import { connectDiscord, type DiscordConnection } from "./discord.ts";
 import { type Config, parseConfig, pickThread, toActivity } from "./presence.ts";
 
-const EMPTY_CONFIG = { clientId: "", showProject: true, largeImage: "" };
+/** The Application ID of the shared "p0code" Discord app; set your own `clientId` to show another name. */
+const DEFAULT_CLIENT_ID = "1578237157804605440";
+const DEFAULT_CONFIG = { clientId: DEFAULT_CLIENT_ID, showProject: true, largeImage: "" };
 /** Also keeps under Discord's limit of five activity updates in twenty seconds. */
 const POLL = "5 seconds";
 
-/** Reads the config, writing a blank one to fill in the first time. */
+/** Reads the config, writing the defaults the first time. */
 const readConfig = async (file: string): Promise<Config> => {
   try {
     return parseConfig(await fs.readFile(file, "utf8"));
   } catch (cause) {
     if (cause instanceof Error && "code" in cause && cause.code === "ENOENT") {
       await fs.mkdir(path.dirname(file), { recursive: true });
-      await fs.writeFile(file, `${JSON.stringify(EMPTY_CONFIG, null, 2)}\n`);
+      await fs.writeFile(file, `${JSON.stringify(DEFAULT_CONFIG, null, 2)}\n`);
     }
-    return EMPTY_CONFIG;
+    return DEFAULT_CONFIG;
   }
 };
 
@@ -30,7 +32,7 @@ export default definePlugin({
     name: "Discord presence",
     description:
       "Shows what your agents are doing on your Discord profile: the model, whether it is working or waiting for you, and the project name.",
-    version: "0.1.0",
+    version: "0.1.1",
     apiVersion: 1,
     unofficial: true,
     externalServices: ["Discord"],
@@ -63,15 +65,12 @@ export default definePlugin({
 
     const tick = Effect.gen(function* () {
       const config = yield* Effect.promise(() => readConfig(configFile));
-      if (config.clientId === "") {
+      const wanted = config.clientId === "" ? DEFAULT_CLIENT_ID : config.clientId;
+      if (wanted !== clientId || !discord?.alive()) {
         disconnect();
-        return yield* report(`Put your Discord Application ID in ${configFile}`);
-      }
-      if (config.clientId !== clientId || !discord?.alive()) {
-        disconnect();
-        clientId = config.clientId;
+        clientId = wanted;
         discord = yield* Effect.tryPromise({
-          try: () => connectDiscord(config.clientId),
+          try: () => connectDiscord(wanted),
           catch: (cause) =>
             new PluginError({
               message: cause instanceof Error ? cause.message : "Could not reach Discord.",
