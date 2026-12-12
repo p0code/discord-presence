@@ -3,11 +3,11 @@
 An installable p0code plugin that shows your agents on your Discord profile:
 
     Playing <your Discord application's name>
-    claude-sonnet-5-5
-    Working · my-project
+    1 agent working
+    Using Claude Sonnet 5.5 · my-project
 
-Status is `Working`, `Waiting for you` or `Idle`, with the number of agents when more than one is
-busy. The timer counts from when the plugin started.
+Status counts agents from the viewer's side: `2 agents working`, `1 agent working · 1 needs
+input`, or `Idle`. The timer counts from when the plugin started.
 
 ## Set up
 

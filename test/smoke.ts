@@ -5,8 +5,10 @@ import * as net from "node:net";
 import * as os from "node:os";
 import * as path from "node:path";
 
-import { PluginContext } from "@t3tools/plugin-api";
+import { PluginContext, type ActivityState } from "@t3tools/plugin-api";
 import * as Effect from "effect/Effect";
+
+import { prettyModel, providerAsset, toActivity, type Config } from "../src/presence.ts";
 
 const root = await fs.mkdtemp(path.join(os.tmpdir(), "dp-"));
 interface Body {
@@ -62,16 +64,68 @@ await Effect.runPromise(program.pipe(Effect.provideService(PluginContext, contex
 
 assert.equal(frames[0]?.body.client_id, "123456789012345678");
 const activity = frames[1]?.body.args?.activity;
-assert.equal(activity?.details, "Running 1 session");
-assert.equal(activity?.state, "Currently on Claude Sonnet 5.5 · demo");
+assert.equal(activity?.details, "1 agent working");
+assert.equal(activity?.state, "Using Claude Sonnet 5.5 · demo");
 assert.deepEqual(statuses, ["Showing on Discord"]);
-server.close();
-await fs.rm(root, { recursive: true, force: true });
-console.log("ok", activity);
-process.exit(0);
 
-import { prettyModel } from "../src/presence.ts";
+// Wording cases the fake socket above cannot reach: counts read from the viewer's side.
+const config: Config = { clientId: "", showProject: true, largeImage: "" };
+const state = (
+  phase: ActivityState["phase"],
+  modelTitle = "claude-sonnet-5-5",
+  updatedAt = "2026-12-04T00:00:00.000Z",
+): ActivityState =>
+  ({
+    environmentId: "env",
+    threadId: "thread",
+    projectTitle: "demo",
+    threadTitle: "demo thread",
+    phase,
+    headline: "",
+    modelTitle,
+    updatedAt,
+    deepLink: "",
+  }) as unknown as ActivityState;
+const activityFor = (states: ReadonlyArray<ActivityState>, last: ActivityState | null = null) =>
+  toActivity({ states, last, since: 0, config });
+
+assert.equal(activityFor([state("running"), state("running")]).details, "2 agents working");
+assert.equal(
+  activityFor([state("running"), state("waiting_for_input")]).details,
+  "1 agent working · 1 needs input",
+);
+assert.equal(
+  activityFor([state("running"), state("starting"), state("waiting_for_approval")]).details,
+  "2 agents working · 1 needs input",
+);
+assert.equal(activityFor([state("waiting_for_input")]).details, "1 agent needs input");
+assert.equal(
+  activityFor([state("waiting_for_input"), state("waiting_for_approval")]).details,
+  "2 agents need input",
+);
+const idle = activityFor([], state("completed"));
+assert.equal(idle.details, "Idle");
+assert.equal(idle.state, "Last on Claude Sonnet 5.5 · demo");
+
+// Slash-prefixed ids lose their routing prefix (and ":free"-style suffixes); provider art
+// is still picked from the full title, and meta/muse models match no provider.
+assert.equal(prettyModel("openrouter/meta/muse-spark-1"), "Muse Spark 1");
+assert.equal(prettyModel("openrouter/meta/muse-spark-1:free"), "Muse Spark 1");
+assert.equal(providerAsset("openrouter/meta/muse-spark-1"), null);
+assert.deepEqual(providerAsset("openrouter/anthropic/claude-sonnet-5-5"), {
+  key: "claude",
+  text: "Claude",
+});
+const routed = activityFor([state("running", "openrouter/meta/muse-spark-1")]);
+assert.equal(routed.state, "Using Muse Spark 1 · demo");
+assert.equal(routed.assets?.small_image, undefined);
+
 assert.equal(prettyModel("claude-opus-5-5"), "Claude Opus 5.5");
 assert.equal(prettyModel("gpt-6.1-sol"), "GPT 6.1 Sol");
 assert.equal(prettyModel("Claude Opus 5.5"), "Claude Opus 5.5");
 assert.equal(prettyModel("DeepSeek V4 Pro"), "DeepSeek V4 Pro");
+
+server.close();
+await fs.rm(root, { recursive: true, force: true });
+console.log("ok", activity);
+process.exit(0);
