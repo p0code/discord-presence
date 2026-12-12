@@ -55,8 +55,11 @@ const ACRONYMS = new Set(["gpt", "glm", "ai", "api"]);
 
 /** "claude-opus-5-5" becomes "Claude Opus 5.5"; names that already read well are left alone. */
 export const prettyModel = (title: string) => {
-  if (!/^[a-z0-9][a-z0-9._-]*$/.test(title)) return title;
-  const words = title.split("-").flatMap((word) => (word === "" ? [] : [word]));
+  // Routing prefixes ("openrouter/meta/muse-spark-1") and variant suffixes (":free") are
+  // noise on a profile card, so show just the last segment, without any ":…" suffix.
+  const bare = (title.split("/").at(-1) ?? title).replace(/:[a-z0-9._-]+$/i, "");
+  if (!/^[a-z0-9][a-z0-9._-]*$/.test(bare)) return bare;
+  const words = bare.split("-").flatMap((word) => (word === "" ? [] : [word]));
   const out: string[] = [];
   for (const word of words) {
     const previous = out.at(-1);
@@ -81,14 +84,22 @@ export const toActivity = (input: {
 }): Activity => {
   const current = pickThread(input.states);
   const shown = current ?? input.last;
-  const busy = input.states.filter((state) => isWaiting(state) || isWorking(state)).length;
-  const sessions = `${busy} session${busy === 1 ? "" : "s"}`;
+  const working = input.states.filter(isWorking).length;
+  const waiting = input.states.filter(isWaiting).length;
+  // Written for someone looking at the profile, not the person at the keyboard: count
+  // working and waiting agents separately instead of one lumped "sessions" number.
+  const agents = (count: number) => `${count} agent${count === 1 ? "" : "s"}`;
+  const parts: string[] = [];
+  if (working > 0) parts.push(`${agents(working)} working`);
+  if (waiting > 0) {
+    const verb = waiting === 1 ? "needs" : "need";
+    parts.push(working > 0 ? `${waiting} ${verb} input` : `${agents(waiting)} ${verb} input`);
+  }
+  const details = current === null ? "Idle" : parts.join(" · ");
   const project = input.config.showProject && shown !== null ? shown.projectTitle : null;
   const provider = shown === null ? null : providerAsset(shown.modelTitle);
-  const details =
-    current === null ? "Idle" : isWaiting(current) ? `Waiting for you · ${sessions}` : `Running ${sessions}`;
   const modelName = shown === null ? "" : prettyModel(shown.modelTitle);
-  const model = shown === null ? "p0code" : `${current === null ? "Last on" : "Currently on"} ${modelName}`;
+  const model = shown === null ? "p0code" : `${current === null ? "Last on" : "Using"} ${modelName}`;
   return {
     details: fit(details),
     state: fit([model, project].filter((part) => part).join(" · ")),
