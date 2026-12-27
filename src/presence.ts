@@ -20,7 +20,8 @@ export const parseConfig = (text: string): Config => {
   const largeImage = field("largeImage");
   return {
     clientId: typeof clientId === "string" && /^\d{15,25}$/.test(clientId) ? clientId : "",
-    showProject: showProject !== false,
+    // 0.1.x wrote true automatically. Only a new, explicit choice counts as consent.
+    showProject: field("version") === 2 && showProject === true,
     largeImage: typeof largeImage === "string" ? largeImage : "",
   };
 };
@@ -34,7 +35,8 @@ export const pickThread = (states: ReadonlyArray<ActivityState>): ActivityState 
   states
     .filter((state) => isWaiting(state) || isWorking(state))
     .toSorted(
-      (a, b) => Number(isWaiting(b)) - Number(isWaiting(a)) || b.updatedAt.localeCompare(a.updatedAt),
+      (a, b) =>
+        Number(isWaiting(b)) - Number(isWaiting(a)) || b.updatedAt.localeCompare(a.updatedAt),
     )[0] ?? null;
 
 /** Art assets uploaded to the default Discord application, keyed by provider. */
@@ -66,7 +68,9 @@ export const prettyModel = (title: string) => {
     if (/^\d+$/.test(word) && previous !== undefined && /^\d+(\.\d+)*$/.test(previous)) {
       out[out.length - 1] = `${previous}.${word}`;
     } else {
-      out.push(ACRONYMS.has(word) ? word.toUpperCase() : word.charAt(0).toUpperCase() + word.slice(1));
+      out.push(
+        ACRONYMS.has(word) ? word.toUpperCase() : word.charAt(0).toUpperCase() + word.slice(1),
+      );
     }
   }
   return out.join(" ");
@@ -77,7 +81,8 @@ const fit = (text: string) => (text.length > 128 ? `${text.slice(0, 127)}…` : 
 
 export const toActivity = (input: {
   readonly states: ReadonlyArray<ActivityState>;
-  /** Shown while idle, so the card keeps saying where you were. */
+  readonly workingSubagentCount?: number;
+  /** Only the model is used while idle. */
   readonly last: ActivityState | null;
   readonly since: number;
   readonly config: Config;
@@ -86,20 +91,29 @@ export const toActivity = (input: {
   const shown = current ?? input.last;
   const working = input.states.filter(isWorking).length;
   const waiting = input.states.filter(isWaiting).length;
+  const children = input.workingSubagentCount ?? 0;
   // Written for someone looking at the profile, not the person at the keyboard: count
   // working and waiting agents separately instead of one lumped "sessions" number.
   const agents = (count: number) => `${count} agent${count === 1 ? "" : "s"}`;
   const parts: string[] = [];
   if (working > 0) parts.push(`${agents(working)} working`);
+  if (children > 0) parts.push(`${children} subagent${children === 1 ? "" : "s"} working`);
   if (waiting > 0) {
     const verb = waiting === 1 ? "needs" : "need";
     parts.push(working > 0 ? `${waiting} ${verb} input` : `${agents(waiting)} ${verb} input`);
   }
-  const details = current === null ? "Idle" : parts.join(" · ");
-  const project = input.config.showProject && shown !== null ? shown.projectTitle : null;
-  const provider = shown === null ? null : providerAsset(shown.modelTitle);
-  const modelName = shown === null ? "" : prettyModel(shown.modelTitle);
-  const model = shown === null ? "p0code" : `${current === null ? "Last on" : "Using"} ${modelName}`;
+  const details = parts.join(" · ") || "Idle";
+  const project = input.config.showProject === true ? current?.projectTitle : undefined;
+  // A host fallback or custom model label can repeat a private title, including in hover text.
+  const title = shown?.modelTitle.trim() ?? "";
+  const pretty = prettyModel(title);
+  const privateTitle = [shown?.threadTitle, shown?.projectTitle].some((name) => {
+    const value = name?.trim().toLowerCase();
+    return value && (title.toLowerCase().includes(value) || pretty.toLowerCase().includes(value));
+  });
+  const modelName = privateTitle ? "" : pretty;
+  const provider = modelName ? providerAsset(title) : null;
+  const model = modelName ? `${current === null ? "Last on" : "Using"} ${modelName}` : "p0code";
   return {
     details: fit(details),
     state: fit([model, project].filter((part) => part).join(" · ")),
@@ -107,9 +121,7 @@ export const toActivity = (input: {
     assets: {
       large_image: input.config.largeImage === "" ? "p0code" : input.config.largeImage,
       large_text: "p0code Logo",
-      ...(provider === null || shown === null
-        ? {}
-        : { small_image: provider.key, small_text: modelName }),
+      ...(provider === null ? {} : { small_image: provider.key, small_text: modelName }),
     },
   };
 };
