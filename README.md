@@ -1,40 +1,70 @@
 # p0code Discord presence
 
-An installable p0code plugin that shows your agents on your Discord profile:
+Show agent activity on your Discord profile. A typical card reads
 
-    Playing <your Discord application's name>
-    1 agent working
-    Using Claude Sonnet 5.5 · my-project
+    Playing p0code
+    2 agents working · 3 subagents working · 1 needs input
+    Using Claude Sonnet 5.5
 
-Status counts agents from the viewer's side: `2 agents working`, `1 agent working · 1 needs
-input`, or `Idle`. The timer counts from when the plugin started.
+The first count includes starting and running agents. The subagent count comes from the
+same running-work data as p0code's sidebar. A finished task awaiting delivery doesn't count.
+Zero counts are omitted. When activity stops, the card shows `Idle` and the last model.
+The timer starts when you enable the plugin.
 
 ## Set up
 
-The desktop app needs a build that can install external plugins (newer than
-0.2.7-nightly.20261204.8).
+Run Discord desktop on the same machine as the p0code server. Install **Discord presence**
+from **Settings → Plugins → Shop** or build and install the local bundle below.
+Review its permissions, activate it and turn it on. The shared p0code application needs
+no additional setup.
 
-It works out of the box with a shared "p0code" Discord application. Install it from the Shop tab on
-Settings → Plugins (or build it yourself: `bun build.ts && p0 plugin add ./dist`) and turn it on.
+## Privacy and upgrades
 
-To show a different name after "Playing", create your own application at
-https://discord.com/developers/applications, copy its **Application ID**, and put it in `config.json`
-(the status line in Settings → Plugins shows where it is). No restart needed. Leave `clientId` empty
-to use the default.
+**Project names are hidden by default.** Anyone who can see your Discord activity can
+see your model, counts, input status and elapsed time. Thread titles, links and messages
+are never included. To hide the whole card, turn the plugin off.
+
+To share the active project name, open **Settings → Plugins → Installed → Discord presence →
+Configure** on web or desktop and turn on **Show project name on Discord**. The choice applies
+to this server, including when you configure it remotely. The plugin checks for changes every
+five seconds. Switching sharing off closes the current Discord connection immediately.
+Even with sharing enabled, the idle card omits the project.
+
+Version 0.1.x wrote `showProject: true` automatically. Version 0.2.0 ignores that legacy
+value until you opt in again. Older hosts without the activity summary show agent counts
+only. The switch needs a server and client that support plugin-defined settings.
+
+## Optional configuration
+
+The plugin stores `config.json` in its data directory (`plugins/discord-presence` under
+the server's state directory). The switch saves your choice here. A version 2 file can look like
 
 ```json
-{ "clientId": "123456789012345678", "showProject": true, "largeImage": "" }
+{ "version": 2, "clientId": "", "showProject": false, "largeImage": "" }
 ```
 
-`largeImage` is an https image URL, or the key of an art asset. Empty uses the default `p0code` asset. A small provider icon (`claude`, `openai`, `antigravity`, `opencode`) is picked from the model name; those assets must exist in the Discord application.
+Only a boolean `true` in a version 2 file enables sharing. Invalid JSON stops presence until
+the file is fixed. Configuration changes take effect without a restart.
 
-## Privacy
+To change the name after “Playing”, create an application in the
+[Discord developer portal](https://discord.com/developers/applications) and use its
+Application ID for `clientId`. Empty uses the shared application. `largeImage` accepts an
+HTTPS image URL or an art asset key and defaults to `p0code`. The optional provider icons
+use the `claude`, `openai`, `antigravity` and `opencode` assets in that application.
 
-Anyone who can see your Discord activity can see the model, status and project name. Set
-`showProject` to `false` to hide the name. Thread titles and messages are never sent.
+## Building and testing
 
-The Discord desktop app must be running on the same machine as the p0code server.
+Use Bun and a p0code checkout with the updated plugin API and workspace dependencies installed.
+From this repository, set `P0CODE` to the absolute path of that checkout, then run
 
-## Building
+```sh
+bun install --frozen-lockfile --ignore-scripts
+mkdir -p node_modules/@t3tools
+ln -s "$P0CODE/packages/plugin-api" node_modules/@t3tools/plugin-api
+ln -s "$P0CODE/packages/contracts" node_modules/@t3tools/contracts
+bun run test
+```
 
-Needs `effect` and `@t3tools/plugin-api` from a p0code checkout in `node_modules`.
+The test builds the bundle, then uses an isolated fake Discord socket on macOS or Linux.
+Install the built folder with `p0 plugin add ./dist`. Package just `manifest.json` and
+`plugin.mjs` from that folder for distribution.

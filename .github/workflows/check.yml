@@ -1,0 +1,30 @@
+name: Check presence
+on: [pull_request, push]
+permissions:
+  contents: read
+jobs:
+  smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          repository: p0code/p0code
+          ref: 1b54bb07e1f5bb9359c6c5707f3d67df72eea2aa
+          path: sdk
+          sparse-checkout: |
+            packages/plugin-api
+            packages/contracts
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
+        with:
+          bun-version: 1.4.5
+      - run: |
+          bun install --frozen-lockfile --ignore-scripts
+          mkdir -p node_modules/@t3tools
+          ln -s "$PWD/sdk/packages/plugin-api" node_modules/@t3tools/plugin-api
+          ln -s "$PWD/sdk/packages/contracts" node_modules/@t3tools/contracts
+          bun run test
